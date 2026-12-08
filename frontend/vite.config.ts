@@ -15,9 +15,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     proxy: {
-      // 开发环境代理到后端
+      // 开发环境代理到后端（本机 8000 常被其他项目占用，改用 8100）
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8100',
         changeOrigin: true,
       },
     },
