@@ -25,7 +25,7 @@
     <!-- ② 统计卡（可点击 + 迷你趋势） -->
     <el-row :gutter="16" class="stat-row">
       <el-col :span="6" v-for="card in cards" :key="card.label">
-        <div class="stat-card" :style="{ '--accent': card.color }" @click="router.push(card.route)">
+        <div class="stat-card" :style="{ '--accent': card.color }" @click="card.route && router.push(card.route)">
           <div class="stat-icon"><el-icon :size="22"><component :is="card.icon" /></el-icon></div>
           <div class="stat-body">
             <div class="stat-value" :style="{ color: card.color }">{{ card.value }}</div>
@@ -146,7 +146,7 @@ const greeting = computed(() => {
 
 const cards = ref<any[]>([
   { label: '项目数', value: 0, color: '#1E2761', icon: FolderOpened, route: '/projects', trend: null },
-  { label: '用例总数', value: 0, color: '#0D9488', icon: Files, route: '/statistics', trend: null },
+  { label: '用例总数', value: 0, color: '#0D9488', icon: Files, route: null, trend: null },
   { label: '生成任务', value: 0, color: '#E8A33D', icon: DataAnalysis, route: '/tasks', trend: null },
   { label: '需求文档', value: 0, color: '#5B6FC0', icon: Document, route: '/projects', trend: null },
 ])
@@ -175,9 +175,11 @@ const openTask = (t: any) => router.push({ path: '/generate', query: { task_id: 
 
 onMounted(async () => {
   try {
+    // /stats/trend 需 statistics 权限；无权限时不请求，避免全局拦截器弹出「需要 statistics 权限」
+    const canViewStats = userStore.hasPerm('statistics')
     const [overview, trend, healthRes, efficiency, taskRes] = await Promise.all([
       statsApi.overview(),
-      statsApi.trend({ days: 7 }).catch(() => null),
+      canViewStats ? statsApi.trend({ days: 7 }).catch(() => null) : Promise.resolve(null),
       systemApi.health().catch(() => null),
       statsApi.efficiency().catch(() => null),
       generateApi.list({ page: 1, page_size: 5 }).catch(() => null),
@@ -186,12 +188,14 @@ onMounted(async () => {
     cards.value[1].value = overview.case_count
     cards.value[2].value = overview.task_count
     cards.value[3].value = overview.doc_count
+    cards.value[1].route = canViewStats ? '/statistics' : '/tasks'
 
     // 近 7 天趋势：/stats/trend 返回 { dates, case_counts, script_counts }
-    const t: any = trend
-    const counts: number[] = Array.isArray(t?.case_counts) ? t.case_counts : []
-    const weekDelta = counts.reduce((sum, n) => sum + Number(n || 0), 0)
-    cards.value[1].trend = weekDelta
+    if (canViewStats) {
+      const t: any = trend
+      const counts: number[] = Array.isArray(t?.case_counts) ? t.case_counts : []
+      cards.value[1].trend = counts.reduce((sum, n) => sum + Number(n || 0), 0)
+    }
 
     health.value = healthRes
     efficiencyData.value = efficiency
