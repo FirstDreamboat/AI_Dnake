@@ -226,6 +226,20 @@ const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, min: 6, message: '密码至少 6 位', trigger: 'blur' }],
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
+  email: [
+    {
+      trigger: 'blur',
+      validator: (_rule: any, value: string, callback: (err?: Error) => void) => {
+        // 邮箱为可选字段；填写时才校验格式，避免后端 422 返回英文报错
+        const v = (value || '').trim()
+        if (!v) return callback()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+          return callback(new Error('邮箱格式不正确，需包含 @ 和域名（示例：user@example.com）'))
+        }
+        callback()
+      },
+    },
+  ],
 }
 
 const search = () => {
