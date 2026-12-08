@@ -153,9 +153,9 @@ def trend(
     days: int = Query(30, ge=7, le=365),
     project_id: int | None = Query(None),
     db: Session = Depends(get_db),
-    user: User = Depends(require_perm("statistics")),
+    user: User = Depends(get_current_user),
 ):
-    """近 N 天用例生成/脚本生成趋势（按天，需 statistics 权限）"""
+    """近 N 天用例生成/脚本生成趋势（按天，登录用户可访问——工作台趋势卡依赖此接口）"""
     since = datetime.now() - timedelta(days=days - 1)
     case_stmt = (
         select(func.date(TestCase.created_at), func.count(TestCase.id))

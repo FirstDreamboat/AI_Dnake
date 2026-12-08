@@ -175,11 +175,10 @@ const openTask = (t: any) => router.push({ path: '/generate', query: { task_id: 
 
 onMounted(async () => {
   try {
-    // /stats/trend 需 statistics 权限；无权限时不请求，避免全局拦截器弹出「需要 statistics 权限」
     const canViewStats = userStore.hasPerm('statistics')
     const [overview, trend, healthRes, efficiency, taskRes] = await Promise.all([
       statsApi.overview(),
-      canViewStats ? statsApi.trend({ days: 7 }).catch(() => null) : Promise.resolve(null),
+      statsApi.trend({ days: 7 }).catch(() => null),
       systemApi.health().catch(() => null),
       statsApi.efficiency().catch(() => null),
       generateApi.list({ page: 1, page_size: 5 }).catch(() => null),
@@ -190,12 +189,10 @@ onMounted(async () => {
     cards.value[3].value = overview.doc_count
     cards.value[1].route = canViewStats ? '/statistics' : '/tasks'
 
-    // 近 7 天趋势：/stats/trend 返回 { dates, case_counts, script_counts }
-    if (canViewStats) {
-      const t: any = trend
-      const counts: number[] = Array.isArray(t?.case_counts) ? t.case_counts : []
-      cards.value[1].trend = counts.reduce((sum, n) => sum + Number(n || 0), 0)
-    }
+    // 近 7 天趋势：/stats/trend 返回 { dates, case_counts, script_counts }（登录用户可访问）
+    const t: any = trend
+    const counts: number[] = Array.isArray(t?.case_counts) ? t.case_counts : []
+    cards.value[1].trend = counts.reduce((sum, n) => sum + Number(n || 0), 0)
 
     health.value = healthRes
     efficiencyData.value = efficiency
