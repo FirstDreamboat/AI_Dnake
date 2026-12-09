@@ -205,7 +205,7 @@ export const notificationApi = {
 export const systemApi = {
   health: () => request.get('/system/health'),
   manualBaseline: () => request.get('/system/manual-baseline'),
-  saveManualBaseline: (data: { avg_cases_per_day: number; avg_time_minutes: number }) =>
+  saveManualBaseline: (data: { avg_cases_per_day: number; avg_time_minutes: number; ai_calibration_minutes?: number }) =>
     request.put('/system/manual-baseline', data),
   models: () => request.get('/system/models'),
   agents: () => request.get('/system/agents'),
