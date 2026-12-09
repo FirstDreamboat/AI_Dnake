@@ -46,20 +46,20 @@
         <div class="panel efficiency">
           <div class="panel-title">
             <span class="title-mark" />AI 与人工效率对比
-            <el-tag size="small" type="info" effect="plain" class="title-tag">真实任务统计</el-tag>
+            <el-tag size="small" type="info" effect="plain" class="title-tag">计入人工校准</el-tag>
           </div>
           <template v-if="efficiencyData">
             <div class="eff-hero">
               <div class="eff-hero-num">{{ efficiencyData.speedup ?? '-' }}<span class="eff-hero-unit">×</span></div>
-              <div class="eff-hero-label">效率提升倍数</div>
+              <div class="eff-hero-label">综合效率提升（含人工校准）</div>
             </div>
             <div class="eff-bars">
               <div class="eff-bar-row">
-                <div class="eff-bar-label">AI 生成</div>
+                <div class="eff-bar-label">AI 生成+校准</div>
                 <div class="eff-bar-track">
                   <div class="eff-bar-fill ai" :style="{ width: aiBarWidth }" />
                 </div>
-                <div class="eff-bar-value ai-text">{{ efficiencyData.ai_seconds_per_case ?? '-' }} 秒/条</div>
+                <div class="eff-bar-value ai-text">{{ efficiencyData.ai_total_seconds_per_case ?? '-' }} 秒/条</div>
               </div>
               <div class="eff-bar-row">
                 <div class="eff-bar-label">人工编写</div>
@@ -69,8 +69,12 @@
                 <div class="eff-bar-value">{{ efficiencyData.manual_baseline?.minutes_per_case ?? '-' }} 分钟/条</div>
               </div>
             </div>
+            <div class="eff-breakdown">
+              <span>其中：AI 生成 {{ efficiencyData.ai_seconds_per_case ?? '-' }} 秒/条</span>
+              <span>人工校准 {{ efficiencyData.calibration_minutes_per_case ?? '-' }} 分钟/条（可标定）</span>
+            </div>
             <div class="eff-footnote">
-              人工基线为团队实测标定；AI 耗时取自平台真实生成任务计时。
+              AI 耗时 = 生成真实计时 + 每条人工核对校准；人工基线为团队实测标定，均可在系统设置调整。
             </div>
           </template>
           <el-empty v-else description="暂无生成任务数据，去「AI 用例生成」创建任务" :image-size="70" />
@@ -154,11 +158,11 @@ const health = ref<any>(null)
 const efficiencyData = ref<any>(null)
 const recentTasks = ref<any[]>([])
 
-// AI 耗时条长度 = AI/人工耗时比（人工=100%），AI 越快条越短；最低 8% 保证可见
+// AI 耗时条长度 = (生成+校准)/人工耗时比（人工=100%），AI 越快条越短；最低 8% 保证可见
 const aiBarWidth = computed(() => {
   const d = efficiencyData.value
-  if (!d?.ai_seconds_per_case || !d?.manual_baseline?.minutes_per_case) return '8%'
-  const aiMin = d.ai_seconds_per_case / 60
+  if (d?.ai_total_seconds_per_case === null || d?.ai_total_seconds_per_case === undefined || !d?.manual_baseline?.minutes_per_case) return '8%'
+  const aiMin = d.ai_total_seconds_per_case / 60
   const manualMin = d.manual_baseline.minutes_per_case
   const ratio = manualMin ? aiMin / manualMin : 1
   return `${Math.max(8, Math.min(100, ratio * 100))}%`
@@ -295,7 +299,9 @@ onMounted(async () => {
 .eff-bar-fill.manual { background: linear-gradient(90deg, #8A93A8, #5C6579); }
 .eff-bar-value { width: 88px; flex-shrink: 0; text-align: right; font-size: 12px; font-weight: 600; color: #5C6579; }
 .eff-bar-value.ai-text { color: #0D9488; }
-.eff-footnote { margin-top: 20px; font-size: 11px; color: #A0A7B5; }
+.eff-breakdown { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; font-size: 11px; color: #5C6579; }
+.eff-breakdown span { background: #F4F6FB; padding: 3px 9px; border-radius: 4px; }
+.eff-footnote { margin-top: 14px; font-size: 11px; color: #A0A7B5; }
 
 /* 最近任务 */
 .task-list { display: flex; flex-direction: column; }

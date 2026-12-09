@@ -209,11 +209,11 @@
             </div>
             <div class="eff-cell">
               <div class="eff-num">{{ eff.ai_avg_time_minutes }}<span class="unit">分钟</span></div>
-              <div class="eff-label">AI 平均耗时</div>
+              <div class="eff-label">AI 平均耗时（生成）</div>
             </div>
             <div class="eff-cell">
-              <div class="eff-num">{{ manualMin }}<span class="unit">分钟</span></div>
-              <div class="eff-label">人工基线</div>
+              <div class="eff-num">{{ eff.manual_baseline?.minutes_per_case ?? '-' }}<span class="unit">分钟</span></div>
+              <div class="eff-label">人工基线（每条）</div>
             </div>
             <div class="eff-cell">
               <div class="eff-num eff-rate">{{ saveRate }}%</div>
@@ -273,11 +273,14 @@ const visiblePriorityKeys = computed(() =>
 
 const maxTypeCount = computed(() => Math.max(...typeRows.value.map((r) => r.count), 1))
 const totalPriority = computed(() => priorityKeys.reduce((s, k) => s + (priorityData.value[k] || 0), 0))
-const manualMin = computed(() => eff.value?.manual_baseline?.avg_time_minutes ?? 180)
+// 按每条用例口径计算节省率：人工秒/条 vs (AI生成+人工校准)秒/条，口径一致才可信
+const manualMin = computed(() => eff.value?.manual_baseline?.minutes_per_case ?? 9)
 const saveRate = computed(() => {
   if (!eff.value) return 0
-  const ai = eff.value.ai_avg_time_minutes || 10
-  return Math.round(((manualMin.value - ai) / manualMin.value) * 100)
+  const manualSec = eff.value.manual_seconds_per_case || manualMin.value * 60
+  const aiSec = eff.value.ai_total_seconds_per_case
+  if (!aiSec || !manualSec) return 0
+  return Math.max(0, Math.round((1 - aiSec / manualSec) * 100))
 })
 
 const barWidth = (v: number, max: number) => (max > 0 ? `${Math.max((v / max) * 100, v > 0 ? 4 : 0)}%` : '0%')

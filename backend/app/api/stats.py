@@ -194,11 +194,11 @@ def efficiency(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """生成效率对比（AI vs 人工）
+    """生成效率对比（AI vs 人工，AI 侧计入人工核对校准时间）
 
-    AI 侧：任务数/用例数/平均耗时均来自 generation_task 真实统计（耗时 = finished_at - started_at）。
-    人工侧：编写耗时平台无法自动统计，基线存 sys_config（manual_cases_per_day / manual_time_minutes），
-    由测试部实测标定，系统设置页可校准。
+    AI 侧：生成耗时来自 generation_task 真实计时，另加"每条 AI 用例人工核对校准耗时"（sys_config 标定，
+    缺省 0.5 分钟/条）——因为 AI 产出仍需人工复核，计入后对比才公允。
+    人工侧：编写耗时平台无法自动统计，基线存 sys_config（manual_cases_per_day / manual_time_minutes）。
     """
     tasks = db.scalars(
         select(GenerationTask).where(GenerationTask.status == "success").order_by(GenerationTask.created_at.desc()).limit(20)
@@ -222,11 +222,11 @@ def efficiency(
     total_seconds = sum((t.finished_at - t.started_at).total_seconds() for t in timed_tasks)
     ai_seconds_per_case = round(total_seconds / timed_cases, 1) if timed_cases else None
 
-    # 人工基线：sys_config 可配置（缺省 20 条 / 180 分钟）
+    # 人工基线 + AI 用例人工校准时间：sys_config 可配置
     cfg = {
         c.config_key: c.config_value
         for c in db.query(SysConfig)
-        .filter(SysConfig.config_key.in_(["manual_cases_per_day", "manual_time_minutes"]))
+        .filter(SysConfig.config_key.in_(["manual_cases_per_day", "manual_time_minutes", "ai_calibration_minutes_per_case"]))
         .all()
     }
     try:
@@ -237,6 +237,17 @@ def efficiency(
         manual_minutes = int(cfg.get("manual_time_minutes") or 180)
     except ValueError:
         manual_minutes = 180
+    try:
+        calibration_minutes = float(cfg.get("ai_calibration_minutes_per_case") or 0.5)
+    except ValueError:
+        calibration_minutes = 0.5
+
+    manual_seconds_per_case = ((manual_minutes / manual_cases) * 60) if manual_cases else None
+    # AI 侧总耗时（秒/条）= 生成真实耗时 + 人工核对校准耗时；计入校准后对比才公允
+    ai_total_seconds_per_case = (
+        round(ai_seconds_per_case + calibration_minutes * 60, 1)
+        if ai_seconds_per_case is not None else None
+    )
 
     return ok(
         {
@@ -246,6 +257,10 @@ def efficiency(
             "ai_avg_time_minutes": ai_avg_time,
             "ai_time_source": "real" if durations else "unavailable",
             "ai_seconds_per_case": ai_seconds_per_case,
+            "calibration_minutes_per_case": calibration_minutes,
+            "ai_calibration_seconds_per_case": round(calibration_minutes * 60, 1),
+            "ai_total_seconds_per_case": ai_total_seconds_per_case,
+            "manual_seconds_per_case": round(manual_seconds_per_case, 1) if manual_seconds_per_case else None,
             "timed_cases": timed_cases,
             "manual_baseline": {
                 "avg_cases_per_day": manual_cases,
@@ -254,12 +269,17 @@ def efficiency(
                 "minutes_per_case": round(manual_minutes / manual_cases, 1) if manual_cases else None,
                 "source": "sys_config",
             },
-            # 提效倍数：人工每条分钟 × 60 ÷ AI 每条秒
+            # 提效倍数：人工每条秒 ÷ (AI 生成秒/条 + 人工校准秒/条)
             "speedup": (
-                round((manual_minutes / manual_cases) * 60 / ai_seconds_per_case)
-                if ai_seconds_per_case and manual_cases else None
+                round(manual_seconds_per_case / ai_total_seconds_per_case)
+                if manual_seconds_per_case and ai_total_seconds_per_case else None
             ),
-            "note": "AI 耗时为任务真实计时统计；人工基线为测试部实测标定值，可在系统设置校准",
+            # 仅生成阶段的倍数（不计校准），供对比参考
+            "speedup_generate_only": (
+                round(manual_seconds_per_case / ai_seconds_per_case)
+                if manual_seconds_per_case and ai_seconds_per_case else None
+            ),
+            "note": "AI 耗时=生成真实计时+每条人工核对校准时间；人工基线为测试部实测标定值，均可在系统设置校准",
         }
     )
 

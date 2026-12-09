@@ -141,7 +141,7 @@
         type="info"
         :closable="false"
         show-icon
-        title="人工编写耗时平台无法自动统计，此处由测试部按同一需求实测标定；AI 侧耗时为生成任务真实计时。工作台与统计页的效率对比基于这两组数据计算。"
+        title="人工编写耗时平台无法自动统计，此处由测试部按同一需求实测标定；AI 侧耗时 = 生成任务真实计时 + 每条用例人工核对校准时间（AI 产出仍需人工复核，计入后对比才公允）。工作台与统计页的效率对比基于这些数据计算。"
         style="margin-bottom: 12px"
       />
       <el-form inline>
@@ -152,6 +152,10 @@
         <el-form-item label="人工编写一批用例平均耗时">
           <el-input-number v-model="baseline.avg_time_minutes" :min="1" :max="100000" />
           <span class="tip" style="margin-left: 8px">分钟</span>
+        </el-form-item>
+        <el-form-item label="AI 用例人工校准时间">
+          <el-input-number v-model="baseline.ai_calibration_minutes" :min="0" :max="60" :precision="1" :step="0.1" />
+          <span class="tip" style="margin-left: 8px">分钟/条（人工核对 AI 生成结果）</span>
         </el-form-item>
       </el-form>
     </el-card>
@@ -356,7 +360,7 @@ const saveLlmConfig = async () => {
 }
 
 // ===== 效率基线标定 =====
-const baseline = ref({ avg_cases_per_day: 20, avg_time_minutes: 180 })
+const baseline = ref({ avg_cases_per_day: 20, avg_time_minutes: 180, ai_calibration_minutes: 0.5 })
 const savingBaseline = ref(false)
 
 const loadBaseline = async () => {
@@ -364,6 +368,7 @@ const loadBaseline = async () => {
     const data = await systemApi.manualBaseline()
     baseline.value.avg_cases_per_day = data?.avg_cases_per_day ?? 20
     baseline.value.avg_time_minutes = data?.avg_time_minutes ?? 180
+    baseline.value.ai_calibration_minutes = data?.ai_calibration_minutes ?? 0.5
   } catch {
     // 保持默认值
   }
@@ -375,8 +380,9 @@ const saveBaseline = async () => {
     await systemApi.saveManualBaseline({
       avg_cases_per_day: baseline.value.avg_cases_per_day,
       avg_time_minutes: baseline.value.avg_time_minutes,
+      ai_calibration_minutes: baseline.value.ai_calibration_minutes,
     })
-    ElMessage.success('人工效率基线已保存')
+    ElMessage.success('人工效率基线已保存（含 AI 用例人工校准时间）')
   } catch (e: any) {
     ElMessage.error(e?.message || '保存基线失败')
   } finally {

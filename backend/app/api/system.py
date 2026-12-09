@@ -131,11 +131,11 @@ def get_manual_baseline(
     db: Session = Depends(get_db),
     admin: User = Depends(require_perm("settings")),
 ):
-    """读取人工效率基线（未标定时返回默认值：20 条/180 分钟）"""
+    """读取人工效率基线（含 AI 用例人工校准时间；未标定时返回默认值）"""
     cfg = {
         c.config_key: c.config_value
         for c in db.query(SysConfig)
-        .filter(SysConfig.config_key.in_(["manual_cases_per_day", "manual_time_minutes"]))
+        .filter(SysConfig.config_key.in_(["manual_cases_per_day", "manual_time_minutes", "ai_calibration_minutes_per_case"]))
         .all()
     }
     try:
@@ -146,7 +146,11 @@ def get_manual_baseline(
         minutes = int(cfg.get("manual_time_minutes") or 180)
     except ValueError:
         minutes = 180
-    return ok({"avg_cases_per_day": cases, "avg_time_minutes": minutes})
+    try:
+        calibration = float(cfg.get("ai_calibration_minutes_per_case") or 0.5)
+    except ValueError:
+        calibration = 0.5
+    return ok({"avg_cases_per_day": cases, "avg_time_minutes": minutes, "ai_calibration_minutes": calibration})
 
 
 class ManualBaselineIn(BaseModel):
@@ -154,6 +158,7 @@ class ManualBaselineIn(BaseModel):
 
     avg_cases_per_day: int = Field(..., ge=1, le=10000, description="人均每日编写用例数")
     avg_time_minutes: int = Field(..., ge=1, le=100000, description="编写一批用例平均耗时（分钟）")
+    ai_calibration_minutes: float = Field(0.5, ge=0, le=60, description="每条 AI 用例人工核对校准平均耗时（分钟/条）")
 
 
 @router.put("/manual-baseline")
@@ -166,6 +171,7 @@ def set_manual_baseline(
     items = {
         "manual_cases_per_day": (str(payload.avg_cases_per_day), "人工效率基线：人均每日编写用例数（实测标定）"),
         "manual_time_minutes": (str(payload.avg_time_minutes), "人工效率基线：编写一批用例平均耗时/分钟（实测标定）"),
+        "ai_calibration_minutes_per_case": (str(payload.ai_calibration_minutes), "人工效率基线：每条 AI 用例人工核对校准耗时/分钟（实测标定）"),
     }
     for key, (value, desc) in items.items():
         row = db.query(SysConfig).filter(SysConfig.config_key == key).first()
